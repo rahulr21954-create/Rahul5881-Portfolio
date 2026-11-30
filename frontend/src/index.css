@@ -1,0 +1,228 @@
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+@import "tailwindcss";
+
+@layer components {
+  .admin-input {
+    @apply w-full rounded-xl border border-white/10 bg-[#0B0B14] px-4 py-3.5 text-sm text-white outline-none transition placeholder:text-[#625D70] focus:border-[#A78BFA];
+  }
+}
+
+@theme {
+  --font-sans: "DM Sans", sans-serif;
+  --font-heading: "Manrope", sans-serif;
+
+  --color-portfolio-bg: #F4F1E9;
+  --color-portfolio-surface: #FFFFFF;
+  --color-portfolio-card: #EAE6DC;
+  --color-portfolio-text: #151923;
+  --color-portfolio-muted: #777A83;
+  --color-portfolio-accent: #435BFF;
+  --color-portfolio-coral: #FF795B;
+  --color-portfolio-dark: #151923;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background: #F4F1E9;
+  color: #151923;
+  font-family: "DM Sans", sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: "Manrope", sans-serif;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+::selection {
+  background: #435BFF;
+  color: #FFFFFF;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F4F1E9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #435BFF;
+  border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #FF795B;
+}
+
+
+/* =========================================
+   PORTFOLIO GLOBAL LAYERING
+========================================= */
+
+.portfolio-app {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  overflow: clip;
+}
+
+.portfolio-content {
+  position: relative;
+  z-index: 2;
+  min-height: 100vh;
+}
+
+.global-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #F4F1E9;
+}
+
+/* 3D perspective grid */
+
+.global-background__grid {
+  position: absolute;
+  inset: -45%;
+  opacity: 0.15;
+  background-image:
+    linear-gradient(rgba(67, 91, 255, 0.17) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(67, 91, 255, 0.17) 1px, transparent 1px);
+  background-size: 65px 65px;
+  transform: perspective(850px) rotateX(58deg) scale(1.5);
+  transform-origin: center center;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 10%,
+    black 43%,
+    transparent 90%
+  );
+  animation: portfolio-grid-move 28s linear infinite;
+}
+
+/* Ambient light */
+
+.global-background__glow {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  filter: blur(115px);
+  opacity: 0.13;
+  will-change: transform;
+  animation: portfolio-glow-float 15s ease-in-out infinite alternate;
+}
+
+.global-background__glow--blue {
+  top: -200px;
+  left: -130px;
+  background: #435BFF;
+}
+
+.global-background__glow--coral {
+  right: -190px;
+  bottom: -190px;
+  background: #FF795B;
+  animation-delay: -7s;
+}
+
+/* Mouse-following spotlight */
+
+.global-background__spotlight {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    430px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(67, 91, 255, 0.10),
+    rgba(255, 121, 91, 0.025) 38%,
+    transparent 75%
+  );
+  opacity: 0.85;
+}
+
+/* Floating ambient orbs */
+
+.global-background__orb {
+  position: absolute;
+  border: 1px solid rgba(67, 91, 255, 0.12);
+  border-radius: 50%;
+  transform-style: preserve-3d;
+  animation: portfolio-orb-float 12s ease-in-out infinite;
+}
+
+.global-background__orb--one {
+  width: 170px;
+  height: 170px;
+  top: 20%;
+  right: 8%;
+  box-shadow:
+    inset 0 0 35px rgba(67, 91, 255, 0.04),
+    0 0 40px rgba(67, 91, 255, 0.04);
+}
+
+.global-background__orb--two {
+  width: 95px;
+  height: 95px;
+  left: 7%;
+  bottom: 17%;
+  border-color: rgba(255, 121, 91, 0.17);
+  box-shadow: 0 0 35px rgba(255, 121, 91, 0.07);
+  animation-delay: -5s;
+}
+
+/* Subtle texture */
+
+.global-background__grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+
+
+
+
+
