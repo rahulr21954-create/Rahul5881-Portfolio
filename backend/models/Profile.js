@@ -12,14 +12,23 @@ const profileSchema = new mongoose.Schema(
     headline: {
       type: String,
       required: true,
+      trim: true,
     },
 
     bio: {
       type: String,
       required: true,
+      trim: true,
     },
 
+    // About section portrait
     profileImage: {
+      type: String,
+      default: "",
+    },
+
+    // Homepage Hero image
+    heroImage: {
       type: String,
       default: "",
     },
@@ -27,17 +36,20 @@ const profileSchema = new mongoose.Schema(
     resumeUrl: {
       type: String,
       default: "",
+      trim: true,
     },
 
     email: {
       type: String,
-      required: true,
+      default: "",
       lowercase: true,
+      trim: true,
     },
 
     location: {
       type: String,
       default: "",
+      trim: true,
     },
 
     socialLinks: {
@@ -53,3 +65,4 @@ const profileSchema = new mongoose.Schema(
 const Profile = mongoose.model("Profile", profileSchema);
 
 export default Profile;
+
