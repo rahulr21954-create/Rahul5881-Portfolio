@@ -3,49 +3,54 @@ import Profile from "../models/Profile.js";
 import fs from "fs/promises";
 import path from "path";
 
+import {
+  uploadProfileImage,
+  deleteProfileImage,
+  getProfileImageFile,
+  openProfileImageStream,
+} from "../config/profileStorage.js";
+
 const UPLOAD_DIR = path.resolve("uploads/profile");
 
-const deleteOldProfileImage = async (imageUrl) => {
-  try {
-    if (
-      !imageUrl ||
-      typeof imageUrl !== "string" ||
-      !imageUrl.startsWith("/uploads/profile/")
-    ) {
-      return;
-    }
+const getGridFSId = (imageUrl) => {
+  if (typeof imageUrl !== "string") return null;
 
+  const match = imageUrl.match(/^\/api\/profile\/image\/([a-f\d]{24})$/i);
+  return match ? match[1] : null;
+};
+
+const deleteOldProfileImage = async (imageUrl) => {
+  if (!imageUrl || typeof imageUrl !== "string") return;
+
+  const gridFSId = getGridFSId(imageUrl);
+
+  if (gridFSId) {
+    await deleteProfileImage(gridFSId);
+    return;
+  }
+
+  // Clean up images uploaded by the old disk-storage implementation.
+  if (imageUrl.startsWith("/uploads/profile/")) {
     const filename = path.basename(imageUrl);
+
     if (!filename || filename !== imageUrl.split("/").pop()) return;
 
-    await fs.unlink(path.join(UPLOAD_DIR, filename));
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("Old profile image cleanup failed:", error);
+    try {
+      await fs.unlink(path.join(UPLOAD_DIR, filename));
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Legacy profile image cleanup failed:", error.message);
+      }
     }
   }
 };
 
-const cleanupUploadedFiles = async (files) => {
-  if (!files) return;
-
-  const uploadedFiles = [
-    ...(files.profileImage || []),
-    ...(files.heroImage || []),
-  ];
-
+const cleanupNewImages = async (imageIds) => {
   await Promise.all(
-    uploadedFiles
-      .filter((file) => file?.path)
-      .map((file) => fs.unlink(file.path).catch((error) => {
-        if (error.code !== "ENOENT") {
-          console.error("Uploaded file cleanup failed:", error);
-        }
-      }))
+    imageIds.filter(Boolean).map((id) => deleteProfileImage(id))
   );
 };
 
-// GET: Public Profile
 export const getProfile = async (req, res) => {
   try {
     const profile = await Profile.findOne();
@@ -71,8 +76,70 @@ export const getProfile = async (req, res) => {
   }
 };
 
-// PUT: Create or Update Profile
+// Public endpoint used by Hero and About image URLs.
+export const getProfileImage = async (req, res) => {
+  try {
+    const { fileId } = req.params;
+
+    const file = await getProfileImageFile(fileId);
+
+    if (!file) {
+      return res.status(404).json({
+        success: false,
+        message: "Image not found",
+      });
+    }
+
+    const allowedMimeTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    const contentType = file.contentType || "application/octet-stream";
+
+    if (!allowedMimeTypes.includes(contentType)) {
+      return res.status(415).json({
+        success: false,
+        message: "Unsupported image type",
+      });
+    }
+
+    res.set({
+      "Content-Type": contentType,
+      "Content-Length": file.length,
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    });
+
+    const downloadStream = openProfileImageStream(file._id);
+
+    downloadStream.on("error", (error) => {
+      console.error("GRIDFS IMAGE STREAM ERROR:", error);
+
+      if (!res.headersSent) {
+        res.status(500).end();
+      } else {
+        res.destroy(error);
+      }
+    });
+
+    downloadStream.pipe(res);
+  } catch (error) {
+    console.error("GET PROFILE IMAGE ERROR:", error);
+
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: "Failed to load image",
+      });
+    }
+  }
+};
+
 export const updateProfile = async (req, res) => {
+  const newlyUploadedIds = [];
+
   try {
     const allowedFields = [
       "name",
@@ -98,8 +165,6 @@ export const updateProfile = async (req, res) => {
             ? JSON.parse(req.body.socialLinks)
             : req.body.socialLinks;
       } catch {
-        await cleanupUploadedFiles(req.files);
-
         return res.status(400).json({
           success: false,
           message: "Invalid socialLinks JSON",
@@ -113,13 +178,19 @@ export const updateProfile = async (req, res) => {
     const heroImageFile = req.files?.heroImage?.[0];
 
     if (profileImageFile) {
-      updates.profileImage = `/uploads/profile/${profileImageFile.filename}`;
+      const imageId = await uploadProfileImage(profileImageFile);
+      newlyUploadedIds.push(imageId);
+
+      updates.profileImage = `/api/profile/image/${imageId}`;
     } else if (req.body.removeProfileImage === "true") {
       updates.profileImage = "";
     }
 
     if (heroImageFile) {
-      updates.heroImage = `/uploads/profile/${heroImageFile.filename}`;
+      const imageId = await uploadProfileImage(heroImageFile);
+      newlyUploadedIds.push(imageId);
+
+      updates.heroImage = `/api/profile/image/${imageId}`;
     } else if (req.body.removeHeroImage === "true") {
       updates.heroImage = "";
     }
@@ -135,11 +206,11 @@ export const updateProfile = async (req, res) => {
       }
     );
 
-    // Delete old images only after successful DB update.
+    // Delete old files only after the database update succeeds.
     if (
       existingProfile?.profileImage &&
       (profileImageFile || req.body.removeProfileImage === "true") &&
-      existingProfile.profileImage !== updates.profileImage
+      existingProfile.profileImage !== profile.profileImage
     ) {
       await deleteOldProfileImage(existingProfile.profileImage);
     }
@@ -147,7 +218,7 @@ export const updateProfile = async (req, res) => {
     if (
       existingProfile?.heroImage &&
       (heroImageFile || req.body.removeHeroImage === "true") &&
-      existingProfile.heroImage !== updates.heroImage
+      existingProfile.heroImage !== profile.heroImage
     ) {
       await deleteOldProfileImage(existingProfile.heroImage);
     }
@@ -158,13 +229,13 @@ export const updateProfile = async (req, res) => {
       profile,
     });
   } catch (error) {
-    await cleanupUploadedFiles(req.files);
+    // If the profile update fails, remove newly uploaded GridFS files.
+    await cleanupNewImages(newlyUploadedIds);
 
     console.error("PROFILE UPDATE ERROR:", error);
 
     const isValidationError =
-      error.name === "ValidationError" ||
-      error.name === "CastError";
+      error.name === "ValidationError" || error.name === "CastError";
 
     return res.status(isValidationError ? 400 : 500).json({
       success: false,
