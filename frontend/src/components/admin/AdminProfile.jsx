@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AnimatePresence,
@@ -26,7 +25,6 @@ import {
   FaMagic,
   FaIdBadge,
   FaImage,
-  FaLink,
 } from "react-icons/fa";
 import API from "../../services/api";
 
@@ -174,7 +172,7 @@ function LiveHeroSimulator({
                 {displayedHeroImage ? (
                   <img
                     src={displayedHeroImage}
-                    alt="Hero section image preview"
+                    alt="Hero section preview"
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     onError={(e) => {
                       e.currentTarget.style.display = "none";
@@ -183,7 +181,7 @@ function LiveHeroSimulator({
                 ) : (
                   <div className="flex flex-col items-center gap-1">
                     <FaImage className="text-2xl" />
-                    <span className="text-[8px] font-mono">NO HERO IMAGE</span>
+                    <span className="font-mono text-[8px]">NO HERO IMAGE</span>
                   </div>
                 )}
               </div>
@@ -277,8 +275,8 @@ function LiveHeroSimulator({
           </div>
 
           <p className="mt-2.5 text-[11px] leading-5 text-[#777187]">
-            Hero preview updates instantly as you edit your identity or change
-            the Hero image URL. Save changes to push live.
+            Hero preview updates instantly as you upload a Hero image or edit
+            your identity. Save changes to push live.
           </p>
         </div>
       </div>
@@ -295,9 +293,15 @@ function AdminProfile() {
   const [form, setForm] = useState(initialForm);
   const [savedSnapshot, setSavedSnapshot] = useState(initialForm);
 
+  // About / Profile Portrait state
   const [profileImageFile, setProfileImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
+
+  // Hero Section Image state (Direct Upload)
+  const [heroImageFile, setHeroImageFile] = useState(null);
+  const [heroImagePreview, setHeroImagePreview] = useState("");
+  const [isDraggingHero, setIsDraggingHero] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -318,9 +322,7 @@ function AdminProfile() {
         const response = await API.get("/profile");
 
         const profile =
-          response.data?.profile ||
-          response.data?.data ||
-          response.data;
+          response.data?.profile || response.data?.data || response.data;
 
         if (!mounted) return;
 
@@ -357,7 +359,7 @@ function AdminProfile() {
   }, []);
 
   // --------------------------------------------------------------------------
-  // PROFILE IMAGE TEMPORARY PREVIEW
+  // PROFILE PORTRAIT TEMPORARY PREVIEW
   // --------------------------------------------------------------------------
   useEffect(() => {
     if (!profileImageFile) {
@@ -372,7 +374,22 @@ function AdminProfile() {
   }, [profileImageFile]);
 
   // --------------------------------------------------------------------------
-  // FORM HANDLERS
+  // HERO IMAGE TEMPORARY PREVIEW
+  // --------------------------------------------------------------------------
+  useEffect(() => {
+    if (!heroImageFile) {
+      setHeroImagePreview("");
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(heroImageFile);
+    setHeroImagePreview(previewUrl);
+
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [heroImageFile]);
+
+  // --------------------------------------------------------------------------
+  // FORM & IMAGE VALIDATION HANDLERS
   // --------------------------------------------------------------------------
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -385,7 +402,7 @@ function AdminProfile() {
     setFeedback({ type: "", message: "" });
   };
 
-  const applyPhotoFile = (file) => {
+  const validateImageFile = (file) => {
     if (!file) return false;
 
     const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -406,6 +423,13 @@ function AdminProfile() {
       return false;
     }
 
+    return true;
+  };
+
+  // Profile Portrait Handlers
+  const applyPhotoFile = (file) => {
+    if (!validateImageFile(file)) return false;
+
     setProfileImageFile(file);
     setFeedback({ type: "", message: "" });
     return true;
@@ -413,7 +437,6 @@ function AdminProfile() {
 
   const handleImageChange = (event) => {
     const file = event.target.files?.[0];
-
     if (!applyPhotoFile(file)) {
       event.target.value = "";
     }
@@ -421,7 +444,6 @@ function AdminProfile() {
 
   const handleRemoveImage = () => {
     setProfileImageFile(null);
-
     setForm((previous) => ({
       ...previous,
       profileImage: "",
@@ -433,7 +455,24 @@ function AdminProfile() {
     });
   };
 
+  // Hero Image Handlers (Direct Upload)
+  const applyHeroFile = (file) => {
+    if (!validateImageFile(file)) return false;
+
+    setHeroImageFile(file);
+    setFeedback({ type: "", message: "" });
+    return true;
+  };
+
+  const handleHeroImageChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!applyHeroFile(file)) {
+      event.target.value = "";
+    }
+  };
+
   const handleRemoveHeroImage = () => {
+    setHeroImageFile(null);
     setForm((previous) => ({
       ...previous,
       heroImage: "",
@@ -441,13 +480,14 @@ function AdminProfile() {
 
     setFeedback({
       type: "",
-      message: "Hero image URL cleared. Save changes to apply.",
+      message: "Hero image removed from preview. Save changes to apply.",
     });
   };
 
   const handleResetUnsaved = () => {
     setForm(savedSnapshot);
     setProfileImageFile(null);
+    setHeroImageFile(null);
     setFeedback({ type: "", message: "" });
   };
 
@@ -457,35 +497,17 @@ function AdminProfile() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    // Validate Hero Image URL when provided.
-    if (form.heroImage.trim()) {
-      try {
-        const parsedUrl = new URL(form.heroImage.trim());
-
-        if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-          throw new Error("Invalid protocol");
-        }
-      } catch {
-        setFeedback({
-          type: "error",
-          message: "Please enter a valid Hero image URL starting with https://",
-        });
-        return;
-      }
-    }
-
-    // Validate Resume URL when provided.
+    // Validate Resume URL when provided
     if (form.resumeUrl.trim()) {
       try {
         const parsedUrl = new URL(form.resumeUrl.trim());
-
         if (!["http:", "https:"].includes(parsedUrl.protocol)) {
           throw new Error("Invalid protocol");
         }
       } catch {
         setFeedback({
           type: "error",
-          message: "Please enter a valid Resume URL.",
+          message: "Please enter a valid Resume URL starting with https://",
         });
         return;
       }
@@ -500,28 +522,33 @@ function AdminProfile() {
       formData.append("name", form.name);
       formData.append("headline", form.headline);
       formData.append("bio", form.bio);
-      formData.append("heroImage", form.heroImage.trim());
       formData.append("resumeUrl", form.resumeUrl);
 
       if (profileImageFile) {
         formData.append("profileImage", profileImageFile);
+      } else if (!form.profileImage && savedSnapshot.profileImage) {
+        formData.append("removeProfileImage", "true");
+      }
+
+      if (heroImageFile) {
+        formData.append("heroImage", heroImageFile);
+      } else if (!form.heroImage && savedSnapshot.heroImage) {
+        formData.append("removeHeroImage", "true");
       }
 
       const response = await API.put("/profile", formData);
-
       const updatedProfile = response.data?.profile;
 
       const nextForm = {
         ...form,
-        profileImage:
-          updatedProfile?.profileImage ?? form.profileImage,
-        heroImage:
-          updatedProfile?.heroImage ?? form.heroImage,
+        profileImage: updatedProfile?.profileImage ?? form.profileImage,
+        heroImage: updatedProfile?.heroImage ?? form.heroImage,
       };
 
       setForm(nextForm);
       setSavedSnapshot(nextForm);
       setProfileImageFile(null);
+      setHeroImageFile(null);
 
       setFeedback({
         type: "success",
@@ -543,15 +570,13 @@ function AdminProfile() {
   // DERIVED VALUES
   // --------------------------------------------------------------------------
   const displayedImage =
-    imagePreview ||
-    (form.profileImage ? getImageUrl(form.profileImage) : "");
+    imagePreview || (form.profileImage ? getImageUrl(form.profileImage) : "");
 
-  const displayedHeroImage = form.heroImage.trim()
-    ? getImageUrl(form.heroImage.trim())
-    : "";
+  const displayedHeroImage =
+    heroImagePreview || (form.heroImage ? getImageUrl(form.heroImage) : "");
 
   const hasUnsavedChanges = useMemo(() => {
-    if (profileImageFile) return true;
+    if (profileImageFile || heroImageFile) return true;
 
     return (
       form.name !== savedSnapshot.name ||
@@ -561,7 +586,7 @@ function AdminProfile() {
       form.heroImage !== savedSnapshot.heroImage ||
       form.resumeUrl !== savedSnapshot.resumeUrl
     );
-  }, [form, savedSnapshot, profileImageFile]);
+  }, [form, savedSnapshot, profileImageFile, heroImageFile]);
 
   const completenessScore = useMemo(() => {
     let score = 0;
@@ -739,9 +764,7 @@ function AdminProfile() {
 
                 <span
                   className={`font-mono ${
-                    form.bio.length > 2700
-                      ? "text-[#FF784F]"
-                      : "text-[#777187]"
+                    form.bio.length > 2700 ? "text-[#FF784F]" : "text-[#777187]"
                   }`}
                 >
                   {form.bio.length}/3000
@@ -782,7 +805,6 @@ function AdminProfile() {
                   onDrop={(e) => {
                     e.preventDefault();
                     setIsDraggingPhoto(false);
-
                     const file = e.dataTransfer.files?.[0];
                     applyPhotoFile(file);
                   }}
@@ -807,7 +829,6 @@ function AdminProfile() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <FaCloudUploadAlt className="text-[#A78BFA]" />
-
                       <p className="text-sm font-semibold text-white">
                         Drop your portrait here or browse
                       </p>
@@ -856,7 +877,7 @@ function AdminProfile() {
                 </div>
               </div>
 
-              {/* HERO IMAGE URL SECTION */}
+              {/* HERO SECTION IMAGE (DIRECT UPLOAD) */}
               <div className="mt-7">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[#B9B3CC]">
@@ -868,121 +889,82 @@ function AdminProfile() {
                   </span>
                 </div>
 
-                <div className="overflow-hidden rounded-2xl border border-[#A78BFA]/20 bg-[#0A0A13]/95">
-                  <div className="relative flex items-center gap-3 border-b border-white/[0.07] bg-gradient-to-r from-[#A78BFA]/10 to-[#FF784F]/10 px-4 py-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#A78BFA]/25 bg-[#A78BFA]/10 text-[#C4B5FD]">
-                      <FaImage />
-                    </div>
-
-                    <div>
-                      <p className="text-xs font-bold text-white">
-                        Dedicated Hero Visual
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#89839D]">
-                        Separate from your About profile portrait
-                      </p>
-                    </div>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingHero(true);
+                  }}
+                  onDragLeave={() => setIsDraggingHero(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingHero(false);
+                    const file = e.dataTransfer.files?.[0];
+                    applyHeroFile(file);
+                  }}
+                  className={`flex flex-col gap-5 rounded-2xl border border-dashed p-5 transition-all sm:flex-row sm:items-center ${
+                    isDraggingHero
+                      ? "border-[#FF784F] bg-[#FF784F]/10"
+                      : "border-white/15 bg-[#0A0A13]/95 hover:border-[#FF784F]/50"
+                  }`}
+                >
+                  <div className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#FF784F]/35 bg-[#FF784F]/10 shadow-inner">
+                    {displayedHeroImage ? (
+                      <img
+                        src={displayedHeroImage}
+                        alt="Hero section visual"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <FaImage className="text-3xl text-[#FF9E80]" />
+                    )}
                   </div>
 
-                  <div className="space-y-4 p-4">
-                    <div>
-                      <label
-                        htmlFor="profile-heroImage"
-                        className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-[#9E98B0]"
-                      >
-                        Image URL
-                      </label>
-
-                      <div className="relative">
-                        <FaLink className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#777187]" />
-
-                        <input
-                          id="profile-heroImage"
-                          type="url"
-                          name="heroImage"
-                          value={form.heroImage}
-                          onChange={handleChange}
-                          placeholder="https://example.com/your-hero-image.png"
-                          className={`${fieldClass} pl-11 pr-4`}
-                        />
-                      </div>
-
-                      <p className="mt-2 text-[11px] leading-5 text-[#777187]">
-                        Paste a publicly accessible HTTPS image URL. Use a
-                        high-quality image for the best result.
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <FaCloudUploadAlt className="text-[#FF9E80]" />
+                      <p className="text-sm font-semibold text-white">
+                        Drop your Hero image here or browse
                       </p>
                     </div>
 
-                    {/* HERO IMAGE LIVE PREVIEW */}
-                    <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#11111D]">
-                      <div className="flex items-center justify-between border-b border-white/[0.06] px-3 py-2">
-                        <span className="font-mono text-[9px] font-bold uppercase tracking-widest text-[#89839D]">
-                          Hero Image Preview
-                        </span>
+                    <p className="mt-1.5 text-xs leading-6 text-[#8E88A3]">
+                      Supports JPG, PNG or WEBP up to 5 MB. Dedicated visual
+                      displayed in your homepage Hero section.
+                    </p>
 
-                        <span
-                          className={`flex items-center gap-1.5 font-mono text-[9px] ${
-                            displayedHeroImage
-                              ? "text-emerald-300"
-                              : "text-[#777187]"
-                          }`}
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <label
+                        htmlFor="hero-image-upload"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-[#FF784F] to-[#A78BFA] px-4 py-2.5 text-xs font-bold text-[#0B0B14] shadow-[0_8px_22px_rgba(255,120,79,0.25)] transition hover:opacity-95"
+                      >
+                        <FaUpload />
+                        {displayedHeroImage ? "Change Hero Image" : "Upload Hero Image"}
+                      </label>
+
+                      {displayedHeroImage && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveHeroImage}
+                          className="inline-flex items-center gap-2 rounded-xl border border-red-400/25 bg-red-400/[0.06] px-4 py-2.5 text-xs font-bold text-red-300 transition hover:border-red-400/50 hover:bg-red-400/15"
                         >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              displayedHeroImage
-                                ? "bg-emerald-400"
-                                : "bg-[#777187]"
-                            }`}
-                          />
-                          {displayedHeroImage ? "URL ADDED" : "NO IMAGE"}
-                        </span>
-                      </div>
-
-                      <div className="relative flex min-h-[170px] items-center justify-center overflow-hidden p-4">
-                        {displayedHeroImage ? (
-                          <img
-                            src={displayedHeroImage}
-                            alt="Hero section image"
-                            className="max-h-64 w-full rounded-lg object-contain"
-                            onError={(e) => {
-                              e.currentTarget.style.display = "none";
-                              e.currentTarget.nextElementSibling?.classList.remove(
-                                "hidden"
-                              );
-                            }}
-                          />
-                        ) : null}
-
-                        <div
-                          className={`flex flex-col items-center justify-center gap-2 text-center ${
-                            displayedHeroImage ? "hidden" : ""
-                          }`}
-                        >
-                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#A78BFA]/20 bg-[#A78BFA]/10 text-xl text-[#A78BFA]">
-                            <FaImage />
-                          </div>
-
-                          <p className="text-xs font-semibold text-[#A7A1B7]">
-                            No Hero Image Selected
-                          </p>
-
-                          <p className="max-w-[230px] text-[10px] leading-5 text-[#69647A]">
-                            Add an image URL above to preview your homepage
-                            hero visual.
-                          </p>
-                        </div>
-                      </div>
+                          <FaTrash />
+                          Remove
+                        </button>
+                      )}
                     </div>
 
-                    {form.heroImage.trim() && (
-                      <button
-                        type="button"
-                        onClick={handleRemoveHeroImage}
-                        className="inline-flex items-center gap-2 rounded-lg border border-red-400/20 bg-red-400/[0.06] px-3 py-2 text-[10px] font-bold text-red-300 transition hover:border-red-400/40 hover:bg-red-400/10"
-                      >
-                        <FaTrash size={10} />
-                        Clear Hero Image URL
-                      </button>
+                    <input
+                      id="hero-image-upload"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleHeroImageChange}
+                      className="hidden"
+                    />
+
+                    {heroImageFile && (
+                      <p className="mt-3 truncate font-mono text-xs text-emerald-300">
+                        ✓ Ready to upload: {heroImageFile.name}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1042,12 +1024,8 @@ function AdminProfile() {
             <motion.button
               type="submit"
               disabled={saving}
-              whileHover={
-                reduceMotion || saving ? {} : { y: -2, scale: 1.02 }
-              }
-              whileTap={
-                reduceMotion || saving ? {} : { scale: 0.98 }
-              }
+              whileHover={reduceMotion || saving ? {} : { y: -2, scale: 1.02 }}
+              whileTap={reduceMotion || saving ? {} : { scale: 0.98 }}
               className="inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#A78BFA] to-[#FF784F] px-7 py-3.5 text-sm font-bold text-[#0B0B14] shadow-[0_12px_32px_rgba(167,139,250,0.28)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving ? (
@@ -1122,9 +1100,7 @@ function FormField({
       </div>
 
       {hint && (
-        <p className="mt-1.5 font-mono text-[10px] text-[#6E6980]">
-          {hint}
-        </p>
+        <p className="mt-1.5 font-mono text-[10px] text-[#6E6980]">{hint}</p>
       )}
     </div>
   );
