@@ -1,9 +1,9 @@
-
 import express from "express";
 
 import {
   getProjects,
   getProjectBySlug,
+  getProjectImage,
   getAdminProjects,
   createProject,
   updateProject,
@@ -23,7 +23,10 @@ const projectUpload = upload.fields([
 // Public routes
 router.get("/", getProjects);
 
-// Admin route before dynamic slug route
+// GridFS image route — keep before dynamic slug route
+router.get("/image/:fileId", getProjectImage);
+
+// Admin route
 router.get("/admin/all", protect, getAdminProjects);
 
 // Public project details
