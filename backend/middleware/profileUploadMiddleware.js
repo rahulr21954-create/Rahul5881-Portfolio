@@ -1,23 +1,5 @@
 
 import multer from "multer";
-import path from "path";
-import fs from "fs";
-import crypto from "crypto";
-
-const uploadDir = path.resolve("uploads/profile");
-
-fs.mkdirSync(uploadDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-
-  filename: (req, file, cb) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    cb(null, `${crypto.randomUUID()}${extension}`);
-  },
-});
 
 const allowedMimeTypes = [
   "image/jpeg",
@@ -34,12 +16,13 @@ const fileFilter = (req, file, cb) => {
 };
 
 const profileUpload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   fileFilter,
   limits: {
     fileSize: 5 * 1024 * 1024,
-    files: 2, // Profile image + Hero image
+    files: 2,
   },
 });
 
 export default profileUpload;
+
