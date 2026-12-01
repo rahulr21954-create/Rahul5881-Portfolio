@@ -17,7 +17,10 @@ router.get("/", getProfile);
 router.put(
   "/",
   protect,
-  profileUpload.single("profileImage"),
+  profileUpload.fields([
+    { name: "profileImage", maxCount: 1 },
+    { name: "heroImage", maxCount: 1 },
+  ]),
   updateProfile
 );
 
