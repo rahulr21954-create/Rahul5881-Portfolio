@@ -1,49 +1,60 @@
+
 import dns from "dns";
 
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
-
-
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import path from "path";
+
 import connectDB from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
-import { errorHandler } from "./middleware/errorMiddleware.js";
 import profileRoutes from "./routes/profileRoutes.js";
 import skillRoutes from "./routes/skillRoutes.js";
 import achievementRoutes from "./routes/achievementRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
+import { errorHandler } from "./middleware/errorMiddleware.js";
 
 dotenv.config();
 
 const app = express();
 
-// Middleware
+const allowedOrigins = (process.env.CLIENT_URL || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin(origin, callback) {
+      // Allow server-to-server requests and configured frontend origins.
+      if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
   })
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
-app.use(errorHandler);
 
+// Serve uploaded images
+app.use("/uploads", express.static(path.resolve("uploads")));
+
+// API routes
 app.use("/api/auth", authRoutes);
-// Serve uploaded project images
-app.use("/uploads", express.static("uploads"));
-
-// Project APIs
 app.use("/api/projects", projectRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/skills", skillRoutes);
 app.use("/api/achievements", achievementRoutes);
 app.use("/api/contact", contactRoutes);
 
-// Health Check API
+// Health check
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
@@ -52,8 +63,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Error handler must be registered after routes
+app.use(errorHandler);
 
-// Start Server
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
@@ -61,12 +73,13 @@ const startServer = async () => {
     await connectDB();
 
     app.listen(PORT, () => {
-      console.log(`Server running at http://localhost:${PORT}`);
+      console.log(`Server running on port ${PORT}`);
     });
   } catch (error) {
-    console.error("Server startup failed:", error.message);
+    console.error("Server startup failed:", error);
     process.exit(1);
   }
 };
 
 startServer();
+
