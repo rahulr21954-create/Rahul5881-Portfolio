@@ -19,6 +19,19 @@ const deleteOldProfileImage = async (imageUrl) => {
   }
 };
 
+const cleanupUploadedFiles = async (files) => {
+  if (!files) return;
+
+  const uploaded = [
+    ...(files.profileImage || []),
+    ...(files.heroImage || []),
+  ];
+
+  await Promise.all(
+    uploaded.map((file) => fs.unlink(file.path).catch(() => {}))
+  );
+};
+
 // GET: Public Profile
 export const getProfile = async (req, res) => {
   try {
@@ -64,16 +77,11 @@ export const updateProfile = async (req, res) => {
       }
     }
 
-    if (
-      updates.socialLinks &&
-      typeof updates.socialLinks === "string"
-    ) {
+    if (updates.socialLinks && typeof updates.socialLinks === "string") {
       try {
         updates.socialLinks = JSON.parse(updates.socialLinks);
       } catch {
-        if (req.file) {
-          await fs.unlink(req.file.path).catch(() => {});
-        }
+        await cleanupUploadedFiles(req.files);
 
         return res.status(400).json({
           success: false,
@@ -84,8 +92,19 @@ export const updateProfile = async (req, res) => {
 
     const existingProfile = await Profile.findOne();
 
-    if (req.file) {
-      updates.profileImage = `/uploads/profile/${req.file.filename}`;
+    const profileImageFile = req.files?.profileImage?.[0];
+    const heroImageFile = req.files?.heroImage?.[0];
+
+    if (profileImageFile) {
+      updates.profileImage = `/uploads/profile/${profileImageFile.filename}`;
+    } else if (req.body.removeProfileImage === "true") {
+      updates.profileImage = "";
+    }
+
+    if (heroImageFile) {
+      updates.heroImage = `/uploads/profile/${heroImageFile.filename}`;
+    } else if (req.body.removeHeroImage === "true") {
+      updates.heroImage = "";
     }
 
     const profile = await Profile.findOneAndUpdate(
@@ -99,9 +118,21 @@ export const updateProfile = async (req, res) => {
       }
     );
 
-    // Delete previous image only after successful database update.
-    if (req.file && existingProfile?.profileImage) {
+    // Delete replaced or removed files only after database update succeeds
+    if (
+      (profileImageFile || req.body.removeProfileImage === "true") &&
+      existingProfile?.profileImage &&
+      existingProfile.profileImage !== updates.profileImage
+    ) {
       await deleteOldProfileImage(existingProfile.profileImage);
+    }
+
+    if (
+      (heroImageFile || req.body.removeHeroImage === "true") &&
+      existingProfile?.heroImage &&
+      existingProfile.heroImage !== updates.heroImage
+    ) {
+      await deleteOldProfileImage(existingProfile.heroImage);
     }
 
     res.status(200).json({
@@ -110,10 +141,8 @@ export const updateProfile = async (req, res) => {
       profile,
     });
   } catch (error) {
-    // Remove newly uploaded file if database update fails.
-    if (req.file) {
-      await fs.unlink(req.file.path).catch(() => {});
-    }
+    // Remove newly uploaded files if database update fails
+    await cleanupUploadedFiles(req.files);
 
     console.error("PROFILE UPDATE ERROR:", error);
 
