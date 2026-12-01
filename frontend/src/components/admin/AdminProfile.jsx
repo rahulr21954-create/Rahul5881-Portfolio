@@ -37,15 +37,39 @@ const initialForm = {
   resumeUrl: "",
 };
 
+
 const API_ORIGIN = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 ).replace(/\/api\/?$/, "");
 
 const getImageUrl = (image) => {
   if (!image) return "";
-  if (image.startsWith("http") || image.startsWith("blob:")) return image;
-  return `${API_ORIGIN}${image.startsWith("/") ? "" : "/"}${image}`;
+
+  if (image.startsWith("blob:")) {
+    return image;
+  }
+
+  try {
+    if (image.startsWith("http://") || image.startsWith("https://")) {
+      const parsedUrl = new URL(image);
+
+      // Replace old local development URLs with deployed backend origin.
+      if (
+        parsedUrl.hostname === "localhost" ||
+        parsedUrl.hostname === "127.0.0.1"
+      ) {
+        return `${API_ORIGIN}${parsedUrl.pathname}${parsedUrl.search}`;
+      }
+
+      return image;
+    }
+
+    return `${API_ORIGIN}${image.startsWith("/") ? "" : "/"}${image}`;
+  } catch {
+    return "";
+  }
 };
+
 
 const fieldClass =
   "w-full rounded-xl border border-white/10 bg-[#0A0A13]/95 py-3.5 text-sm text-white outline-none transition-all duration-200 placeholder:text-[#5C5770] focus:border-[#A78BFA]/70 focus:shadow-[0_0_22px_rgba(167,139,250,0.16)]";
