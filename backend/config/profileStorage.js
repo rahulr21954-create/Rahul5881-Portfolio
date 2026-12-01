@@ -14,14 +14,15 @@ export const getProfileBucket = () => {
   return new GridFSBucket(db, { bucketName: BUCKET_NAME });
 };
 
+
 export const uploadProfileImage = (file) =>
   new Promise((resolve, reject) => {
     const bucket = getProfileBucket();
 
     const uploadStream = bucket.openUploadStream(file.originalname, {
-      contentType: file.mimetype,
       metadata: {
         originalName: file.originalname,
+        contentType: file.mimetype,
         uploadedAt: new Date(),
       },
     });
@@ -34,6 +35,7 @@ export const uploadProfileImage = (file) =>
 
     uploadStream.end(file.buffer);
   });
+
 
 export const deleteProfileImage = async (fileId) => {
   if (!fileId || !ObjectId.isValid(fileId)) return;
