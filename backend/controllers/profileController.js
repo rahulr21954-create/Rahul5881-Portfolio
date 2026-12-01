@@ -1,17 +1,24 @@
+
 import Profile from "../models/Profile.js";
 import fs from "fs/promises";
 import path from "path";
 
+const UPLOAD_DIR = path.resolve("uploads/profile");
+
 const deleteOldProfileImage = async (imageUrl) => {
   try {
-    if (!imageUrl || !imageUrl.startsWith("/uploads/profile/")) {
+    if (
+      !imageUrl ||
+      typeof imageUrl !== "string" ||
+      !imageUrl.startsWith("/uploads/profile/")
+    ) {
       return;
     }
 
     const filename = path.basename(imageUrl);
-    const imagePath = path.resolve("uploads/profile", filename);
+    if (!filename || filename !== imageUrl.split("/").pop()) return;
 
-    await fs.unlink(imagePath);
+    await fs.unlink(path.join(UPLOAD_DIR, filename));
   } catch (error) {
     if (error.code !== "ENOENT") {
       console.error("Old profile image cleanup failed:", error);
@@ -22,13 +29,19 @@ const deleteOldProfileImage = async (imageUrl) => {
 const cleanupUploadedFiles = async (files) => {
   if (!files) return;
 
-  const uploaded = [
+  const uploadedFiles = [
     ...(files.profileImage || []),
     ...(files.heroImage || []),
   ];
 
   await Promise.all(
-    uploaded.map((file) => fs.unlink(file.path).catch(() => {}))
+    uploadedFiles
+      .filter((file) => file?.path)
+      .map((file) => fs.unlink(file.path).catch((error) => {
+        if (error.code !== "ENOENT") {
+          console.error("Uploaded file cleanup failed:", error);
+        }
+      }))
   );
 };
 
@@ -44,19 +57,21 @@ export const getProfile = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       profile,
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("GET PROFILE ERROR:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Failed to fetch profile",
     });
   }
 };
 
-// PUT: Create or Update Profile (Admin)
+// PUT: Create or Update Profile
 export const updateProfile = async (req, res) => {
   try {
     const allowedFields = [
@@ -66,7 +81,6 @@ export const updateProfile = async (req, res) => {
       "resumeUrl",
       "email",
       "location",
-      "socialLinks",
     ];
 
     const updates = {};
@@ -77,9 +91,12 @@ export const updateProfile = async (req, res) => {
       }
     }
 
-    if (updates.socialLinks && typeof updates.socialLinks === "string") {
+    if (req.body.socialLinks !== undefined) {
       try {
-        updates.socialLinks = JSON.parse(updates.socialLinks);
+        updates.socialLinks =
+          typeof req.body.socialLinks === "string"
+            ? JSON.parse(req.body.socialLinks)
+            : req.body.socialLinks;
       } catch {
         await cleanupUploadedFiles(req.files);
 
@@ -111,44 +128,48 @@ export const updateProfile = async (req, res) => {
       {},
       { $set: updates },
       {
-        new: true,
+        returnDocument: "after",
         upsert: true,
         runValidators: true,
         setDefaultsOnInsert: true,
       }
     );
 
-    // Delete replaced or removed files only after database update succeeds
+    // Delete old images only after successful DB update.
     if (
-      (profileImageFile || req.body.removeProfileImage === "true") &&
       existingProfile?.profileImage &&
+      (profileImageFile || req.body.removeProfileImage === "true") &&
       existingProfile.profileImage !== updates.profileImage
     ) {
       await deleteOldProfileImage(existingProfile.profileImage);
     }
 
     if (
-      (heroImageFile || req.body.removeHeroImage === "true") &&
       existingProfile?.heroImage &&
+      (heroImageFile || req.body.removeHeroImage === "true") &&
       existingProfile.heroImage !== updates.heroImage
     ) {
       await deleteOldProfileImage(existingProfile.heroImage);
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Profile updated successfully",
       profile,
     });
   } catch (error) {
-    // Remove newly uploaded files if database update fails
     await cleanupUploadedFiles(req.files);
 
     console.error("PROFILE UPDATE ERROR:", error);
 
-    res.status(400).json({
+    const isValidationError =
+      error.name === "ValidationError" ||
+      error.name === "CastError";
+
+    return res.status(isValidationError ? 400 : 500).json({
       success: false,
       message: error.message || "Profile update failed",
     });
   }
 };
+
