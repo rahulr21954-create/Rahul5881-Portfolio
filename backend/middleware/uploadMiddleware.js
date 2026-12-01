@@ -1,31 +1,32 @@
-
 import multer from "multer";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
 
-const uploadDir = path.resolve("uploads/projects");
+const projectUploadDir = path.resolve("uploads/projects");
+const profileUploadDir = path.resolve("uploads/profile");
 
-fs.mkdirSync(uploadDir, { recursive: true });
+fs.mkdirSync(projectUploadDir, { recursive: true });
+fs.mkdirSync(profileUploadDir, { recursive: true });
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, uploadDir);
+    const isProfileAsset =
+      file.fieldname === "profileImage" || file.fieldname === "heroImage";
+
+    cb(null, isProfileAsset ? profileUploadDir : projectUploadDir);
   },
 
   filename: (req, file, cb) => {
-    const uniqueName =
-      `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`;
+    const uniqueName = `${crypto.randomUUID()}${path
+      .extname(file.originalname)
+      .toLowerCase()}`;
 
     cb(null, uniqueName);
   },
 });
 
-const allowedMimeTypes = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-];
+const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp"];
 
 const fileFilter = (req, file, cb) => {
   if (allowedMimeTypes.includes(file.mimetype)) {
@@ -43,5 +44,10 @@ const upload = multer({
     files: 6,
   },
 });
+
+export const uploadProfileMedia = upload.fields([
+  { name: "profileImage", maxCount: 1 },
+  { name: "heroImage", maxCount: 1 },
+]);
 
 export default upload;
