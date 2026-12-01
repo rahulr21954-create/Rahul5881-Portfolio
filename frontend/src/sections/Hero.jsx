@@ -1369,7 +1369,7 @@ function Hero() {
                 <div className="absolute -inset-[2.5px] overflow-hidden rounded-[36px] p-[2px]">
                   <motion.div
                     animate={
-                      reduceMotion ? {} : { rotate: "360deg" }
+                      reduceMotion ? {} : { rotate: 360 }
                     }
                     transition={{
                       duration: 7,
@@ -1417,21 +1417,16 @@ function Hero() {
                           loading="eager"
                           fetchPriority="high"
                           decoding="async"
-                          onLoad={() => setImageLoading(false)}
+                          onLoad={() => {
+                            setImageLoading(false);
+                            setImageError(false);
+                          }}
                           onError={() => {
-                            console.error(
-                              "Hero image failed to load:",
-                              imageUrl
-                            );
-
+                            console.error("Hero image failed:", imageUrl);
                             setImageError(true);
                             setImageLoading(false);
                           }}
-                          className={`h-full w-full object-cover object-center transition-opacity duration-500 ${
-                            imageLoading
-                              ? "opacity-0"
-                              : "opacity-100"
-                          }`}
+                          className="h-full w-full object-cover object-center"
                         />
                       </>
                     ) : (
