@@ -1,25 +1,33 @@
 
 import axios from "axios";
 
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/+$/, "");
+
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
+  baseURL: API_BASE_URL,
+  timeout: 30000,
 });
 
-API.interceptors.request.use((config) => {
-  const token = localStorage.getItem("adminToken");
+API.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("adminToken");
 
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
 
-  // Let the browser set multipart boundary for FormData.
-  if (config.data instanceof FormData) {
-    config.headers.delete("Content-Type");
-  } else {
-    config.headers.set("Content-Type", "application/json");
-  }
+    if (config.data instanceof FormData) {
+      config.headers.delete("Content-Type");
+    } else {
+      config.headers.set("Content-Type", "application/json");
+    }
 
-  return config;
-});
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
 
 export default API;
+
