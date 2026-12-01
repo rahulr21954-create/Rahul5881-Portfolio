@@ -1,7 +1,9 @@
+
 import express from "express";
 
 import {
   getProfile,
+  getProfileImage,
   updateProfile,
 } from "../controllers/profileController.js";
 
@@ -10,10 +12,13 @@ import profileUpload from "../middleware/profileUploadMiddleware.js";
 
 const router = express.Router();
 
-// Public
+// Public profile data
 router.get("/", getProfile);
 
-// Admin only
+// Public GridFS image endpoint
+router.get("/image/:fileId", getProfileImage);
+
+// Protected profile update
 router.put(
   "/",
   protect,
@@ -25,3 +30,4 @@ router.put(
 );
 
 export default router;
+
